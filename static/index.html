@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search Typeahead</title>
+<style>
+  :root { --bg:#0f1220; --card:#1a1f33; --line:#2b3252; --fg:#e8ebf5; --muted:#8b93b7; --accent:#5b8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg);
+         display:flex; justify-content:center; padding:48px 16px; }
+  .wrap { width:100%; max-width:640px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 24px; font-size:13px; }
+  .modes { display:flex; gap:8px; margin-bottom:12px; }
+  .modes label { font-size:13px; color:var(--muted); cursor:pointer; padding:4px 10px; border:1px solid var(--line);
+                 border-radius:999px; }
+  .modes input { display:none; }
+  .modes input:checked + span { color:var(--accent); font-weight:600; }
+  .box { position:relative; }
+  .row { display:flex; gap:8px; }
+  input[type=text] { flex:1; padding:14px 16px; font-size:16px; color:var(--fg); background:var(--card);
+                     border:1px solid var(--line); border-radius:12px; outline:none; }
+  input[type=text]:focus { border-color:var(--accent); }
+  button { padding:0 20px; font-size:15px; font-weight:600; color:#fff; background:var(--accent); border:none;
+           border-radius:12px; cursor:pointer; }
+  button:active { transform:translateY(1px); }
+  .drop { position:absolute; left:0; right:0; top:56px; background:var(--card); border:1px solid var(--line);
+          border-radius:12px; overflow:hidden; z-index:5; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+  .drop .item { display:flex; justify-content:space-between; padding:11px 16px; cursor:pointer; }
+  .drop .item.active, .drop .item:hover { background:#243056; }
+  .drop .item .c { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  .hint { color:var(--muted); padding:11px 16px; font-size:13px; }
+  .err { color:#ff8585; }
+  .resp { margin-top:18px; min-height:22px; font-size:14px; }
+  .resp b { color:var(--accent); }
+  .trend { margin-top:28px; }
+  .trend h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { padding:6px 12px; background:var(--card); border:1px solid var(--line); border-radius:999px;
+          font-size:13px; cursor:pointer; }
+  .chip:hover { border-color:var(--accent); }
+  .foot { margin-top:32px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Search Typeahead</h1>
+  <p class="sub">Type a prefix — suggestions are served from a consistent-hash distributed cache.</p>
+
+  <div class="modes">
+    <label><input type="radio" name="mode" value="recency" checked><span>Recency-aware</span></label>
+    <label><input type="radio" name="mode" value="basic"><span>By all-time count</span></label>
+  </div>
+
+  <div class="box">
+    <div class="row">
+      <input id="q" type="text" autocomplete="off" placeholder="Search… e.g. best samsung" aria-label="search">
+      <button id="go">Search</button>
+    </div>
+    <div id="drop" class="drop" hidden></div>
+  </div>
+
+  <div id="resp" class="resp"></div>
+
+  <div class="trend">
+    <h2>Trending now</h2>
+    <div id="chips" class="chips"></div>
+  </div>
+
+  <div id="foot" class="foot"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const q = $('#q'), drop = $('#drop'), resp = $('#resp'), chips = $('#chips'), foot = $('#foot');
+let items = [], active = -1, timer = null, ctrl = null;
+const mode = () => document.querySelector('input[name=mode]:checked').value;
+
+// --- suggestions (debounced + cancels stale requests) ---
+q.addEventListener('input', () => {
+  clearTimeout(timer);
+  timer = setTimeout(fetchSuggest, 140);   // debounce: don't hit backend on every keystroke
+});
+
+async function fetchSuggest() {
+  const prefix = q.value.trim();
+  if (!prefix) { closeDrop(); return; }
+  if (ctrl) ctrl.abort();                   // drop the in-flight request for an older prefix
+  ctrl = new AbortController();
+  render('<div class="hint">Loading…</div>');
+  try {
+    const r = await fetch(`/suggest?q=${encodeURIComponent(prefix)}&mode=${mode()}`, {signal: ctrl.signal});
+    const data = await r.json();
+    items = data.suggestions || [];
+    active = -1;
+    if (!items.length) { render('<div class="hint">No matches</div>'); return; }
+    render(items.map((s,i) =>
+      `<div class="item" data-i="${i}"><span>${esc(s.query)}</span><span class="c">${s.count.toLocaleString()}</span></div>`
+    ).join(''));
+  } catch (e) {
+    if (e.name !== 'AbortError') render('<div class="hint err">Error loading suggestions</div>');
+  }
+}
+
+function render(html) { drop.innerHTML = html; drop.hidden = false; }
+function closeDrop() { drop.hidden = true; active = -1; }
+function esc(s){ return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+drop.addEventListener('click', e => {
+  const el = e.target.closest('.item');
+  if (el) submit(items[+el.dataset.i].query);
+});
+
+// --- keyboard navigation ---
+q.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+  else if (e.key === 'Escape') { closeDrop(); }
+  else if (e.key === 'Enter') {
+    submit(active >= 0 && items[active] ? items[active].query : q.value.trim());
+  }
+});
+function move(d) {
+  if (drop.hidden || !items.length) return;
+  active = (active + d + items.length) % items.length;
+  [...drop.children].forEach((c,i) => c.classList.toggle('active', i === active));
+  q.value = items[active].query;
+}
+
+$('#go').addEventListener('click', () => submit(q.value.trim()));
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', fetchSuggest));
+document.addEventListener('click', e => { if (!e.target.closest('.box')) closeDrop(); });
+
+// --- search submission ---
+async function submit(query) {
+  if (!query) return;
+  q.value = query; closeDrop();
+  resp.innerHTML = '<span class="hint">Searching…</span>';
+  try {
+    const r = await fetch('/search', {method:'POST', headers:{'Content-Type':'application/json'},
+                                      body: JSON.stringify({query})});
+    const data = await r.json();
+    resp.innerHTML = `<b>${esc(data.message)}</b> &nbsp;“${esc(query)}” recorded.`;
+    setTimeout(loadTrending, 1200);          // trending updates after the next batch flush
+    loadStats();
+  } catch (e) {
+    resp.innerHTML = '<span class="err">Search failed — is the server running?</span>';
+  }
+}
+
+// --- trending + live stats (nice for the demo / screenshots) ---
+async function loadTrending() {
+  try {
+    const data = await (await fetch('/trending?limit=10')).json();
+    chips.innerHTML = (data.trending || []).map(t =>
+      `<span class="chip">${esc(t.query)}</span>`).join('') || '<span class="hint">no activity yet</span>';
+    chips.querySelectorAll('.chip').forEach((c,i) =>
+      c.addEventListener('click', () => submit(data.trending[i].query)));
+  } catch {}
+}
+async function loadStats() {
+  try {
+    const s = await (await fetch('/stats')).json();
+    foot.textContent = `rows ${s.rows.toLocaleString()} · cache hit-rate ${(s.cache.hit_rate*100).toFixed(1)}% `
+      + `(${s.cache.hits}/${s.cache.hits+s.cache.misses}) · DB reads ${s.store.reads} · `
+      + `searches ${s.batch.submitted} in ${s.store.write_batches} writes`
+      + (s.batch.write_reduction ? ` (${s.batch.write_reduction}× fewer)` : '');
+  } catch {}
+}
+loadTrending(); loadStats(); setInterval(loadStats, 4000);
+</script>
+</body>
+</html>

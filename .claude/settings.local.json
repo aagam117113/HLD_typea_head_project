@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m app.trending)",
+      "Bash(git add *)",
+      "Bash(git commit -q -m 'feat\\(trending\\): exponential time-decay recency scoring \\(bump/score/top\\) *)",
+      "Bash(python3 -m app.batch)",
+      "Bash(git commit -q -m 'feat\\(batch\\): buffered write aggregation, background flush, cache invalidation + trending bump *)",
+      "Bash(python3 -m app.suggest)",
+      "Bash(git commit -q -m 'feat\\(suggest\\): cache-first orchestration with basic vs recency-aware ranking + trending list *)",
+      "Bash(PORT=8000 FLUSH_INTERVAL=0.5 python3 -m app.server)",
+      "Bash(echo \"pid $!\")",
+      "Read(//tmp/**)",
+      "Bash(set -e)",
+      "Bash(curl -s localhost:8000/)",
+      "Bash(curl -s \"localhost:8000/suggest?q=best%20samsung&limit=5\")",
+      "Bash(curl -s \"localhost:8000/suggest?q=\")",
+      "Bash(curl -s \"localhost:8000/suggest?q=IPH&mode=basic&limit=3\")",
+      "Bash(curl -s -X POST localhost:8000/search -H 'Content-Type: application/json' -d '{\"query\":\"best samsung phone\"}')",
+      "Bash(curl -s \"localhost:8000/cache/debug?prefix=best%20samsung\")",
+      "Bash(curl -s \"localhost:8000/suggest?q=ApPlE&limit=3\")",
+      "Bash(curl -s -X POST localhost:8000/search -H 'Content-Type: application/json' -d '{\"query\":\"apple watch\"}')",
+      "Bash(curl -s \"localhost:8000/suggest?q=apple&mode=recency&limit=5\")",
+      "Bash(python3 -m json.tool --compact)",
+      "Bash(curl -s \"localhost:8000/suggest?q=apple&mode=basic&limit=5\")",
+      "Bash(curl -s \"localhost:8000/trending?limit=5\")",
+      "Bash(curl -s localhost:8000/stats)",
+      "Bash(curl -s -X POST localhost:8000/search -d '{\"query\":\"apple watch\"}')",
+      "Bash(curl -s \"localhost:8000/suggest?q=apple&mode=recency&limit=3\")",
+      "Bash(curl -s \"localhost:8000/suggest?q=apple&mode=basic&limit=3\")",
+      "Bash(kill 90340)",
+      "Bash(git commit -q -m 'feat\\(server\\): ThreadingHTTPServer with suggest/search/cache-debug/trending/stats routes + static *)",
+      "Bash(git commit -q -m 'feat\\(ui\\): debounced typeahead UI with keyboard nav, search submit, trending chips, live stats *)",
+      "Bash(git commit -q -m 'fix\\(cache\\): mode-aware suggestion invalidation through suggest layer *)",
+      "Bash(python3 *)",
+      "Bash(git commit -q -m 'test: single runner for all module self-checks *)",
+      "Bash(chmod +x run.sh)",
+      "Bash(git commit -q -m 'docs: README \\(architecture, API, design/trade-offs, perf report\\) + run.sh + requirements note *)",
+      "Bash(git commit -q -m 'docs\\(handoff\\): mark all milestones complete + full build log *)"
+    ]
+  }
+}

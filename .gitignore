@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+data/*.db
+data/*.tsv
+.venv/
+.DS_Store
